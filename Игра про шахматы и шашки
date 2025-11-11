@@ -1,0 +1,332 @@
+<!doctype html>
+
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Шахматы и Шашки — Игра с ботом</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css" integrity="" crossorigin="anonymous">
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#1e40af;--muted:#94a3b8}
+    body{font-family:Inter,Segoe UI,Arial;background:linear-gradient(180deg,#071133,#071022);color:#e6eef8;min-height:100vh;margin:0;display:flex;align-items:flex-start;justify-content:center;padding:28px}
+    .app{width:100%;max-width:1100px}
+    header{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+    h1{margin:0;font-size:20px}
+    .tabs{display:flex;gap:8px;margin-left:auto}
+    .tab{background:#071328;padding:8px 12px;border-radius:8px;cursor:pointer}
+    .tab.active{background:var(--accent);}
+    .container{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .card{background:rgba(255,255,255,0.03);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+    /* Checkers board */
+    .checkers-board{width:560px;height:560px;display:grid;grid-template-columns:repeat(8,1fr);border-radius:8px;overflow:hidden}
+    .cell{width:100%;height:0;padding-bottom:100%;position:relative}
+    .cell-inner{position:absolute;inset:0}
+    .light{background:#f0d9b5}
+    .dark{background:#b58863}
+    .piece{position:absolute;width:70%;height:70%;border-radius:50%;transform:translate(-50%,-50%);left:50%;top:50%;display:flex;align-items:center;justify-content:center;font-weight:700}
+    .piece.white{background:#fff;color:#111}
+    .piece.red{background:#c33;color:#fff}
+    .piece.king{box-shadow:0 0 0 4px rgba(255,255,255,0.12) inset}
+    .controls{display:flex;flex-direction:column;gap:8px}
+    .btn{padding:8px 10px;border-radius:8px;background:var(--accent);cursor:pointer;border:none;color:white}
+    .muted{color:var(--muted);font-size:13px}
+    /* Chessboard container will be provided by chessboard.js */
+    #chessboard{width:560px;margin:auto}
+    .log{max-height:420px;overflow:auto;padding:8px;background:rgba(0,0,0,0.2);border-radius:8px}
+    footer{color:var(--muted);font-size:13px;margin-top:10px}
+    @media (max-width:1100px){.container{grid-template-columns:1fr}.card{margin-bottom:12px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Шахматы и Шашки — игра с разумным ботом</h1>
+      <div class="tabs">
+        <div class="tab active" id="tab-chess">Шахматы</div>
+        <div class="tab" id="tab-checkers">Шашки</div>
+      </div>
+    </header><div class="container">
+  <div>
+    <!-- Chess area -->
+    <div id="chess-area" class="card">
+      <div id="chessboard"></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+        <button class="btn" id="new-chess">Новая партия</button>
+        <button class="btn" id="flip-board">Повернуть</button>
+        <button class="btn" id="chess-ai-toggle">Играть против бота: ВКЛ</button>
+      </div>
+      <div class="log" id="chess-log"></div>
+    </div>
+
+    <!-- Checkers area -->
+    <div id="checkers-area" class="card" style="display:none">
+      <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div><strong id="ck-turn">Ход: красные</strong></div>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="new-checkers">Новая партия</button>
+          <button class="btn" id="ck-ai-toggle">Играть против бота: ВКЛ</button>
+        </div>
+      </div>
+      <div class="checkers-board" id="checkers-board"></div>
+      <div class="log" id="ck-log"></div>
+    </div>
+  </div>
+
+  <aside class="card controls">
+    <div><strong>Инструкция</strong></div>
+    <div class="muted">Переключайтесь между режимами вверху. Бот использует простую, но разумную стратегию: ищет захваты, оценивает ходы по материалу и ходит лучше рандома. Для шахмат — легковесный алгоритм на основе шахматной матрицы (minimax с оценкой).</div>
+    <hr>
+    <div><strong>Параметры (шахматы)</strong></div>
+    <label class="muted">Глубина поиска: <input id="chess-depth" type="number" min="1" max="4" value="2" style="width:56px"></label>
+    <div style="height:8px"></div>
+    <div><strong>Параметры (шашки)</strong></div>
+    <label class="muted">AI агрессия: <input id="ck-aggr" type="range" min="0" max="2" value="1"></label>
+    <hr>
+    <div><strong>Журнал</strong></div>
+    <div id="main-log" style="font-size:13px;color:var(--muted)"></div>
+  </aside>
+</div>
+
+<footer>Сделано — тестируй: двигай фигуры или нажимай кнопки. Если нужно улучшить ИИ — скажи, увеличу глубину и добавлю альфа-бета.</footer>
+
+  </div>  <!-- Библиотека chess.js (логика шахмат) и chessboard.js (визуал) -->  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.0.0/chess.min.js"></script>  <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>  <script>
+  // ---------- UI табы ----------
+  const tabChess = document.getElementById('tab-chess');
+  const tabCheckers = document.getElementById('tab-checkers');
+  const chessArea = document.getElementById('chess-area');
+  const checkersArea = document.getElementById('checkers-area');
+  tabChess.onclick = ()=>{tabChess.classList.add('active');tabCheckers.classList.remove('active');chessArea.style.display='block';checkersArea.style.display='none'}
+  tabCheckers.onclick = ()=>{tabCheckers.classList.add('active');tabChess.classList.remove('active');chessArea.style.display='none';checkersArea.style.display='block'}
+
+  // ---------- ШАХМАТЫ (использует chess.js + chessboard.js) ----------
+  let game = new Chess();
+  let board = null;
+  let chessAIEnabled = true;
+  const chessLog = document.getElementById('chess-log');
+  const mainLog = document.getElementById('main-log');
+
+  function logChess(msg){chessLog.innerHTML = msg + '\n' + chessLog.innerHTML; mainLog.innerText = 'Последнее: '+msg}
+
+  const cfg = {
+    draggable: true,
+    position: 'start',
+    onDragStart: function(source, piece, position, orientation){
+      if (game.game_over()) return false;
+      // запретить брать фигуры противника при игре человеком за белых/черных
+      if ((game.turn() === 'w' && piece.search(/^b/) !== -1) || (game.turn() === 'b' && piece.search(/^w/) !== -1)) return false;
+    },
+    onDrop: function(source, target){
+      // попытка хода
+      let move = game.move({from: source, to: target, promotion: 'q'});
+      if (move === null) return 'snapback';
+      board.position(game.fen());
+      logChess('Ход: '+move.san);
+      window.setTimeout(()=>{if (chessAIEnabled && !game.game_over()) chessMakeAIMove()}, 200);
+    },
+    onSnapEnd: function(){board.position(game.fen())}
+  };
+
+  board = Chessboard('chessboard', cfg);
+
+  document.getElementById('new-chess').onclick = ()=>{game = new Chess(); board.start(); logChess('Новая партия');}
+  document.getElementById('flip-board').onclick = ()=>{board.flip()}
+  document.getElementById('chess-ai-toggle').onclick = (e)=>{chessAIEnabled = !chessAIEnabled; e.target.innerText = 'Играть против бота: ' + (chessAIEnabled? 'ВКЛ' : 'ВЫКЛ');}
+
+  // Простая оценочная функция (материал)
+  const pieceValue = {p:100, n:320, b:330, r:500, q:900, k:20000};
+  function evaluateBoard(g){
+    let sum = 0;
+    const board = g.board();
+    for(let r=0;r<8;r++) for(let f=0;f<8;f++){
+      const p = board[r][f];
+      if (p) sum += (p.color === 'w' ? 1 : -1) * pieceValue[p.type];
+    }
+    return sum;
+  }
+
+  // Минимакс с ограничением глубины, возвращает лучший ход в форме {from,to,promotion}
+  function minimaxRoot(g,depth,isMaximisingPlayer){
+    const moves = g.ugly_moves ? g.ugly_moves() : g.moves({verbose:true});
+    let bestMove = null;
+    let bestValue = isMaximisingPlayer ? -Infinity : Infinity;
+    for(const m of moves){
+      g.move(m);
+      const value = minimax(g, depth-1, -Infinity, Infinity, !isMaximisingPlayer);
+      g.undo();
+      if (isMaximisingPlayer && value > bestValue){ bestValue = value; bestMove = m }
+      if (!isMaximisingPlayer && value < bestValue){ bestValue = value; bestMove = m }
+    }
+    return bestMove;
+  }
+
+  function minimax(g, depth, alpha, beta, isMaximisingPlayer){
+    if(depth === 0 || g.game_over()) return evaluateBoard(g);
+    const moves = g.moves({verbose:true});
+    if(isMaximisingPlayer){
+      let bestValue = -Infinity;
+      for(const m of moves){ g.move(m); let val = minimax(g, depth-1, alpha, beta, false); g.undo(); bestValue = Math.max(bestValue,val); alpha = Math.max(alpha,val); if(beta <= alpha) break }
+      return bestValue;
+    } else {
+      let bestValue = Infinity;
+      for(const m of moves){ g.move(m); let val = minimax(g, depth-1, alpha, beta, true); g.undo(); bestValue = Math.min(bestValue,val); beta = Math.min(beta,val); if(beta <= alpha) break }
+      return bestValue;
+    }
+  }
+
+  function chessMakeAIMove(){
+    if (game.game_over()) { logChess('Игра окончена'); return }
+    const depth = Math.max(1, Math.min(4, parseInt(document.getElementById('chess-depth').value || '2')));
+    const isWhite = game.turn() === 'w';
+    // используем minimaxRoot
+    const best = minimaxRoot(game, depth, isWhite);
+    if (!best){ // на случай проблем - случайный ход
+      const moves = game.moves();
+      const rnd = moves[Math.floor(Math.random()*moves.length)];
+      game.move(rnd);
+      logChess('AI (рандом) ход: '+rnd);
+    } else {
+      game.move(best);
+      logChess('AI ход: '+best.san);
+    }
+    board.position(game.fen());
+  }
+
+  // Если бот должен ходить первым (черные/белые) при старте
+  // если пользователь хочет наблюдать - закомментируй
+
+  // ---------- ШАШКИ ----------
+  const ckBoard = document.getElementById('checkers-board');
+  const ckLog = document.getElementById('ck-log');
+  let ckState = null; // {board:[], turn:'red'|'white'}
+  let ckAIEnabled = true;
+  let selected = null;
+
+  function initCheckers(){
+    ckState = {board:[], turn:'red'}; // red bottom (rows 5-7), white top
+    // 8x8, null or {color:'red'|'white', king:boolean}
+    for(let r=0;r<8;r++){
+      ckState.board[r]=[];
+      for(let c=0;c<8;c++){
+        ckState.board[r][c]=null;
+      }
+    }
+    // white pieces on rows 0..2 on dark squares
+    for(let r=0;r<3;r++) for(let c=0;c<8;c++) if((r+c)%2===1) ckState.board[r][c]={color:'white',king:false};
+    // red pieces rows 5..7
+    for(let r=5;r<8;r++) for(let c=0;c<8;c++) if((r+c)%2===1) ckState.board[r][c]={color:'red',king:false};
+    renderCheckers();
+    ckLog.innerText='Новая партия. Ход: красные';
+  }
+
+  function renderCheckers(){
+    ckBoard.innerHTML='';
+    for(let r=0;r<8;r++){
+      for(let c=0;c<8;c++){
+        const cell = document.createElement('div'); cell.className='cell';
+        const inner = document.createElement('div'); inner.className='cell-inner '+(((r+c)%2===0)?'light':'dark');
+        inner.dataset.r = r; inner.dataset.c = c;
+        if ((r+c)%2===1){ // playable square
+          inner.addEventListener('click', ()=>onCellClick(r,c));
+          const p = ckState.board[r][c];
+          if (p){
+            const el = document.createElement('div'); el.className='piece '+(p.color==='red'?'red':'white')+(p.king? ' king':''); el.innerText = p.king? 'K':'';
+            inner.appendChild(el);
+          }
+        }
+        cell.appendChild(inner);
+        ckBoard.appendChild(cell);
+      }
+    }
+    document.getElementById('ck-turn').innerText = 'Ход: ' + (ckState.turn==='red'?'красные':'белые');
+  }
+
+  function onCellClick(r,c){
+    const sq = ckState.board[r][c];
+    if (selected){
+      // попытка пойти выбранной фигурой
+      if (tryMove(selected.r,selected.c,r,c)){
+        selected = null; renderCheckers();
+        ckLog.innerText = 'Ход: ' + (ckState.turn==='red'?'красные':'белые');
+        if (ckAIEnabled && ckState.turn==='white') setTimeout(()=>ckMakeAIMove(),200);
+      } else { // снять выбор если клик по своей
+        if (sq && sq.color === ckState.turn) {selected={r,c};}
+        else selected=null
+      }
+    } else {
+      if (sq && sq.color === ckState.turn){ selected={r,c}; }
+    }
+  }
+
+  function tryMove(sr,sc,tr,tc){
+    // validate basic rules (no multi-jump full enforcement simplified)
+    const p = ckState.board[sr][sc];
+    if (!p) return false;
+    const dr = tr - sr; const dc = tc - sc;
+    if (Math.abs(dr) !== Math.abs(dc)) return false;
+    if (ckState.board[tr][tc]) return false;
+    const dir = p.color === 'red' ? -1 : 1; // red moves up (toward 0)
+    // simple move
+    if (Math.abs(dr)===1 && (p.king || dr===dir)){
+      ckState.board[tr][tc] = p; ckState.board[sr][sc] = null;
+      // promotion
+      if ((p.color==='red' && tr===0) || (p.color==='white' && tr===7)) p.king=true;
+      swapTurn(); return true;
+    }
+    // capture
+    if (Math.abs(dr)===2 && (p.king || (dr/2===dir))){
+      const mr = sr + dr/2, mc = sc + dc/2; const mid = ckState.board[mr][mc];
+      if (mid && mid.color !== p.color){
+        ckState.board[tr][tc]=p; ckState.board[sr][sc]=null; ckState.board[mr][mc]=null;
+        if ((p.color==='red' && tr===0) || (p.color==='white' && tr===7)) p.king=true;
+        swapTurn(); return true;
+      }
+    }
+    return false;
+  }
+
+  function swapTurn(){
+    ckState.turn = ckState.turn === 'red' ? 'white' : 'red';
+  }
+
+  document.getElementById('new-checkers').onclick = ()=>{initCheckers();}
+  document.getElementById('ck-ai-toggle').onclick = (e)=>{ckAIEnabled = !ckAIEnabled; e.target.innerText = 'Играть против бота: ' + (ckAIEnabled? 'ВКЛ' : 'ВЫКЛ');}
+
+  function ckMakeAIMove(){
+    // Простая стратегия: смотрим захваты, если есть — выполняем наиболее выгодный (по простоте — любая capture).
+    const aggr = parseInt(document.getElementById('ck-aggr').value || '1');
+    const color = 'white';
+    // ищем все ходы
+    const moves = [];
+    for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+      const p = ckState.board[r][c]; if(!p || p.color !== color) continue;
+      const dirs = p.king ? [[1,1],[1,-1],[-1,1],[-1,-1]] : [[1,1],[1,-1]]; // white moves down
+      for(const d of dirs){
+        const nr = r + d[0], nc = c + d[1];
+        if (inBounds(nr,nc) && !ckState.board[nr][nc]) moves.push({sr:r,sc:c,tr:nr,tc:nc,cap:false});
+        const cr = r + 2*d[0], cc = c + 2*d[1];
+        if (inBounds(cr,cc) && !ckState.board[cr][cc] && ckState.board[nr] && ckState.board[nr][nc] && ckState.board[nr][nc].color !== color) moves.push({sr:r,sc:c,tr:cr,tc:cc,cap:true});
+      }
+    }
+    if (moves.length===0){ ckLog.innerText='Бот: нет ходов — конец игры'; return }
+    // приоритет — захват
+    const caps = moves.filter(m=>m.cap);
+    let chosen;
+    if (caps.length>0){ chosen = caps[Math.floor(Math.random()*caps.length)]; }
+    else {
+      // агрессия влияет на выбор: 0 - случайно, 1 - предпочитать продвижение, 2 - prefer kings
+      if (aggr===0) chosen = moves[Math.floor(Math.random()*moves.length)];
+      else if (aggr===1) chosen = moves.reduce((a,b)=>Math.abs(b.tr-3.5)>Math.abs(a.tr-3.5)?b:a);
+      else chosen = moves.reduce((a,b)=> (ckState.board[a.sr][a.sc].king?1:0) > (ckState.board[b.sr][b.sc].king?1:0)?a:b);
+    }
+    tryMove(chosen.sr,chosen.sc,chosen.tr,chosen.tc);
+    renderCheckers();
+  }
+
+  function inBounds(r,c){return r>=0&&r<8&&c>=0&&c<8}
+
+  // init both
+  initCheckers();
+  // if black to move in chess initially, let AI move (not by default)
+
+  </script></body>
+</html>
